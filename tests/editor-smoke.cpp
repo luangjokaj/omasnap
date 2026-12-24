@@ -1672,6 +1672,65 @@ bool runSecureRedactionChecks(QString &error) {
   return true;
 }
 
+// A window's edges land between native pixels on a fractional monitor, and
+// Hyprland rounds them to the nearest one. The crop must agree, or it keeps a
+// row or column of the border beside the window.
+bool runFractionalCropEdgeCheck(QString &error) {
+  const QColor outside(Qt::blue);
+  const QColor inside(Qt::black);
+  struct Case {
+    qreal scale;
+    QSize source;
+    QSize preview;
+    QRectF window;
+    QRect native;
+  };
+  const Case cases[] = {
+      {1.6, {3840, 2160}, {2400, 1350}, {12, 38, 1181, 1300}, {19, 61, 1890, 2080}},
+      {1.6, {3840, 2160}, {2400, 1350}, {1207, 38, 1181, 1300}, {1931, 61, 1890, 2080}},
+      {1.25, {2560, 1440}, {2048, 1152}, {13, 27, 801, 601}, {16, 34, 1002, 751}},
+      {1.5, {3840, 2160}, {2560, 1440}, {11, 37, 1000, 801}, {17, 56, 1500, 1201}},
+      {2.0, {3840, 2160}, {1920, 1080}, {12, 38, 501, 301}, {24, 76, 1002, 602}},
+      // Thinner than a native pixel: still one pixel, never empty.
+      {1.6, {3840, 2160}, {2400, 1350}, {10, 10, 0.2, 0.2}, {16, 16, 1, 1}},
+  };
+  for (const Case &item : cases) {
+    CaptureData capture;
+    capture.monitor.scale = item.scale;
+    capture.monitor.pixelSize = item.source;
+    capture.previewSize = item.preview;
+    capture.source = QImage(item.source, QImage::Format_RGB32);
+    capture.source.fill(outside);
+    QPainter painter(&capture.source);
+    painter.fillRect(item.native, inside);
+    painter.end();
+    const QImage output =
+        renderCapture(capture, item.window, {}, BackgroundStyle::None);
+    QImage expected(item.native.size(), output.format());
+    expected.fill(inside);
+    if (output != expected) {
+      error = QStringLiteral("Crop at scale %1 is %2x%3, or includes pixels "
+                             "outside the window; expected %4x%5")
+                  .arg(item.scale)
+                  .arg(output.width())
+                  .arg(output.height())
+                  .arg(item.native.width())
+                  .arg(item.native.height());
+      return false;
+    }
+    const QRectF display(0, 0, 100, 100);
+    for (const QPointF point : {QPointF(0, 0), QPointF(100, 100)}) {
+      if (sampleSourceColor(capture.source, item.preview, item.window, display,
+                            point) != inside) {
+        error = QStringLiteral("Eyedropper sampled outside the crop at scale %1")
+                    .arg(item.scale);
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 bool runCreationConstraintCheck(QString &error) {
   const QPointF start(10, 10);
   const QPointF square = constrainedCreationEndpoint(
@@ -12577,7 +12636,7 @@ bool runNativeExportCheck(QString &error) {
     QRect pixels;
     QSize logical;
   } cases[] = {
-      {&fractional, QRectF(1, 1, 81, 81), QRect(1, 1, 109, 109), {82, 82}},
+      {&fractional, QRectF(1, 1, 81, 81), QRect(1, 1, 108, 108), {81, 81}},
       {&fractional, QRectF(3, 6, 300, 150), QRect(4, 8, 400, 200), {300, 150}},
       {&fractional, QRectF(0, 0, 1440, 900), QRect(0, 0, 1920, 1200),
        {1440, 900}},
@@ -12790,6 +12849,10 @@ int main(int argc, char **argv) {
   if (!runSelectUndimHoleCheck(snapshotError)) {
     qWarning().noquote() << snapshotError;
     return 96;
+  }
+  if (!runFractionalCropEdgeCheck(snapshotError)) {
+    qWarning().noquote() << snapshotError;
+    return 227;
   }
   if (!runCreationConstraintCheck(snapshotError)) {
     qWarning().noquote() << snapshotError;
