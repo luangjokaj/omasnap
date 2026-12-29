@@ -27,15 +27,16 @@ QColor sampleSourceColor(const QImage &source, const QSizeF &previewSize,
 
   const qreal scaleX = source.width() / previewSize.width();
   const qreal scaleY = source.height() / previewSize.height();
+  // Match the edges the exported crop is rounded to.
   const int cropLeft = std::clamp(
-      static_cast<int>(std::floor(crop.left() * scaleX)), 0, source.width() - 1);
+      qRound(crop.left() * scaleX), 0, source.width() - 1);
   const int cropTop = std::clamp(
-      static_cast<int>(std::floor(crop.top() * scaleY)), 0, source.height() - 1);
+      qRound(crop.top() * scaleY), 0, source.height() - 1);
   const int cropRight = std::clamp(
-      static_cast<int>(std::ceil(crop.right() * scaleX)) - 1, cropLeft,
+      qRound(crop.right() * scaleX) - 1, cropLeft,
       source.width() - 1);
   const int cropBottom = std::clamp(
-      static_cast<int>(std::ceil(crop.bottom() * scaleY)) - 1, cropTop,
+      qRound(crop.bottom() * scaleY) - 1, cropTop,
       source.height() - 1);
 
   const int x = std::clamp(static_cast<int>(std::floor(previewX * scaleX)),

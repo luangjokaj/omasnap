@@ -1108,18 +1108,22 @@ QRect pixelSelection(QSize source, QSize preview, const QRectF &selection) {
       QRectF(QPointF(), preview));
   const qreal scaleX = source.width() / static_cast<qreal>(preview.width());
   const qreal scaleY = source.height() / static_cast<qreal>(preview.height());
-  const int left =
-      std::clamp(static_cast<int>(std::floor(bounded.left() * scaleX)), 0,
-                 source.width());
-  const int top =
-      std::clamp(static_cast<int>(std::floor(bounded.top() * scaleY)), 0,
-                 source.height());
-  const int right =
-      std::clamp(static_cast<int>(std::ceil(bounded.right() * scaleX)), left,
-                 source.width());
-  const int bottom =
-      std::clamp(static_cast<int>(std::ceil(bounded.bottom() * scaleY)), top,
-                 source.height());
+  if (bounded.isEmpty())
+    return {};
+  // Round each edge to its nearest native pixel, as Hyprland does when it
+  // places a window. Growing outward instead takes in a row or column of
+  // whatever lies beside the selection at fractional scales.
+  const int left = std::clamp(qRound(bounded.left() * scaleX), 0,
+                              std::max(0, source.width() - 1));
+  const int top = std::clamp(qRound(bounded.top() * scaleY), 0,
+                             std::max(0, source.height() - 1));
+  // A selection thinner than one native pixel still captures that pixel.
+  const int right = std::clamp(qRound(bounded.right() * scaleX),
+                               std::min(left + 1, source.width()),
+                               source.width());
+  const int bottom = std::clamp(qRound(bounded.bottom() * scaleY),
+                                std::min(top + 1, source.height()),
+                                source.height());
   return QRect(QPoint(left, top), QPoint(right - 1, bottom - 1));
 }
 
